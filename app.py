@@ -2,7 +2,7 @@ import os
 import sys
 from pathlib import Path
 from flask import Flask, render_template, request, redirect, url_for, flash, jsonify
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import sessionmaker, joinedload
 from sqlalchemy import create_engine, desc
 from dotenv import load_dotenv
 
@@ -133,7 +133,11 @@ def view_content(content_id):
     for product_name in products:
         if product_name:
             # Search in our DB first
-            db_links = session.query(ProductAffiliateLink).filter_by(product_name=product_name).all()
+            # Eager-load affiliate_program: the session closes before render and
+            # content_detail.html dereferences link.affiliate_program.network.
+            db_links = session.query(ProductAffiliateLink).options(
+                joinedload(ProductAffiliateLink.affiliate_program)
+            ).filter_by(product_name=product_name).all()
             if db_links:
                 affiliate_options.append({'product': product_name, 'links': db_links, 'source': 'database'})
             else:
@@ -196,7 +200,9 @@ def list_affiliate_programs():
 @app.route('/product_affiliate_links')
 def list_product_affiliate_links():
     session = Session()
-    links = session.query(ProductAffiliateLink).all()
+    # Eager-load affiliate_program: the session is closed before rendering,
+    # and the template dereferences link.affiliate_program.
+    links = session.query(ProductAffiliateLink).options(joinedload(ProductAffiliateLink.affiliate_program)).all()
     session.close()
     return render_template('product_affiliate_links.html', links=links)
 
